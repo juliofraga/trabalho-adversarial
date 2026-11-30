@@ -15,6 +15,7 @@ from .models import (
     requester_action_from,
     technician_action_from,
 )
+from .rate_limit import RequestPacer
 from .signals import SIGNAL_NAMES
 from .simulation import DecisionMaker
 
@@ -84,6 +85,12 @@ class AgnoGroqDecisionMaker(DecisionMaker):
         self.model_id = os.getenv("GROQ_MODEL", DEFAULT_MODEL)
         fallback_id = os.getenv("GROQ_FALLBACK_MODEL", DEFAULT_FALLBACK_MODEL)
 
+        try:
+            interval = float(os.getenv("LLM_MIN_INTERVAL_SECONDS", "2"))
+        except ValueError as exc:
+            raise RuntimeError("LLM_MIN_INTERVAL_SECONDS precisa ser um número >= 0.") from exc
+        
+        self._pacer = RequestPacer(interval)
         self._requester_schema = RequesterOutput
         self._technician_schema = TechnicianOutput
 
@@ -120,7 +127,15 @@ class AgnoGroqDecisionMaker(DecisionMaker):
     def _call(self, agent: Any, role: str, prompt: str, schema: type) -> Any:
         print(f"Aguardando decisão do agente {role}...", flush = True)
 
-        result = agent.run(prompt)
+        delay = self._pacer.wait_turn()
+
+        if delay:
+            print(f"  (pausa de cota: {delay:.1f}s)", flush=True)
+
+        try:
+            result = agent.run(prompt)
+        except Exception as exc:
+            raise RuntimeError(f"Falha na chamada do agente {role}: {exc}") from exc
 
         status = getattr(result, "status", None)
         
