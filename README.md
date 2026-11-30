@@ -57,6 +57,8 @@ ADAPTAÇÃO   Nova política do Técnico passa a valer; o Solicitante replaneja 
 
 ## 5. Arquitetura
 
+O projeto está organizado em módulos com responsabilidades específicas, buscando separar a lógica da simulação, a integração com os modelos de linguagem, o monitoramento e a geração de resultados.
+
 ```
 src/glpi_adversarial/
 ├── models.py      Tipos, matriz de prioridade, classificação honesta/inflada/erro, validação das respostas
@@ -65,14 +67,21 @@ src/glpi_adversarial/
 ├── simulation.py  "Sistema GLPI": estado, ciclo da rodada, payoffs, reputação, fila, observações por papel, métricas
 ├── agents.py      Adaptador Agno + Groq: dois Agent com instruções explícitas e output_schema Pydantic
 ├── report.py      Relatório no terminal + Markdown + JSON
-├── rate_limit.py  Espaçamento entre chamadas à API
+├── rate_limit.py  Controle do intervalo entre chamadas à API
 └── cli.py         Linha de comando
-tests/             Verificações offline (sem API)
+tests/             Testes unitários e verificações offline, sem chamadas à API
+scripts/           Scripts auxiliares e testes de integração.
 resultados/        Evidências de cada execução
 ```
 
 O simulador depende só de um protocolo `DecisionMaker` (`decide_request`, `decide_review`). Os agentes LLM o implementam em `agents.py`.
 
+
+### Diagrama da arquitetura
+
+A figura apresenta uma visão geral dos principais componentes do projeto, suas responsabilidades e as relações entre os módulos.
+
+![Arquitetura do GLPI Adversarial](docs/imgs/arquitetura.png)
 
 ## 6. Evidências e métricas de adaptação
 
@@ -90,11 +99,148 @@ O simulador calcula estas métricas de adaptação (o LLM não as produz):
 | `technician_rules_added` / `removed` | O Técnico endureceu ou afrouxou o monitoramento |
 | `technician_review_of_strategic_changed` | O Técnico passou a revisar, ou deixou de revisar, o Solicitante |
 
+
+## 7. Como executar
+
+### Requisitos
+
+- Python 3.11 ou superior;
+- [uv](https://docs.astral.sh/uv/) (recomendado) ou pip;
+- Chave de API da [Groq](https://console.groq.com/keys).
+
+### Opção 1: uv (recomendado)
+
+O `uv` gerencia o ambiente virtual e as dependências do projeto, simplificando a instalação e a execução.
+
+Instale o [uv](https://docs.astral.sh/uv/getting-started/installation/) e, na raiz do projeto, execute:
+
+**Linux/macOS**
+
+```bash
+uv sync
+cp .env.example .env
+```
+
+**Windows (PowerShell)**
+
+```powershell
+uv sync
+Copy-Item .env.example .env
+```
+
+Edite o arquivo `.env` e informe sua chave em `GROQ_API_KEY`.
+
+Execute o projeto:
+
+```bash
+uv run python -m glpi_adversarial.cli --rodadas 6
+```
+
+Os comandos `uv sync` e `uv run` gerenciam automaticamente o ambiente virtual do projeto.
+
+### Opção 2: instalação tradicional com pip
+
+**Requisitos:** Python 3.11 ou superior.
+
+**Linux/macOS**
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+
+python -m pip install --upgrade pip
+python -m pip install -e .
+
+cp .env.example .env
+```
+
+Edite o arquivo `.env` e informe sua chave em `GROQ_API_KEY`.
+
+Execute o projeto:
+
+```bash
+python -m glpi_adversarial.cli --rodadas 6
+```
+
+**Windows (PowerShell)**
+
+```powershell
+py -3 -m venv .venv
+
+& ".\.venv\Scripts\python.exe" -m pip install --upgrade pip
+& ".\.venv\Scripts\python.exe" -m pip install -e .
+
+Copy-Item .env.example .env
+```
+
+Edite o arquivo `.env` e informe sua chave em `GROQ_API_KEY`.
+
+Execute o projeto:
+
+```powershell
+& ".\.venv\Scripts\python.exe" -m glpi_adversarial.cli --rodadas 6
+```
+
+### Opções de execução
+
+O comando aceita os seguintes parâmetros:
+
+| Parâmetro | Descrição | Padrão |
+|---|---|---:|
+| `--rodadas N` | Número de rodadas da execução (mínimo: 3). | — |
+| `--outros N` | Quantidade de chamados de outros usuários por rodada. | `3` |
+| `--capacidade N` | Quantidade de revisões disponíveis por rodada. | `1` |
+| `--seed N` | Semente para reprodução dos resultados. | — |
+| `--saida PASTA` | Diretório de saída dos resultados. | — |
+
+Cada rodada realiza duas chamadas à API do modelo. Caso ocorra o erro `429` (*Too Many Requests*), aumente o valor de `LLM_MIN_INTERVAL_SECONDS` no arquivo `.env` para ampliar o intervalo entre as chamadas.
+
+### Testes automatizados
+
+#### Testes unitários
+
+Os testes unitários são executados offline, sem necessidade de chave de API ou chamadas aos provedores de LLM.
+
+Com `uv`:
+
+```bash
+uv run python -m unittest discover -s tests -v
+```
+
+Com pip, após ativar o ambiente virtual:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+#### Testes de integração
+
+Os testes de integração são executados individualmente por meio de scripts Python localizados no diretório `scripts/`. Eles verificam a interação com os serviços externos e podem realizar chamadas reais à API da Groq.
+
+Com `uv`:
+
+```bash
+uv run python scripts/nome_do_script.py
+```
+
+Com pip, após ativar o ambiente virtual:
+
+```bash
+python scripts/nome_do_script.py
+```
+
+**Pré-requisitos:**
+- Dependências do projeto instaladas;
+- Arquivo `.env` configurado com uma chave válida em `GROQ_API_KEY`;
+- Conexão com a internet.
+
+**Atenção:** os testes de integração podem consumir créditos ou cotas da API e estão sujeitos aos limites de requisições do provedor.
+
 ## Integrantes e contribuições
 
 | Integrante | GitHub | Contribuição (arquivos / seções) |
 |---|---|---|
-| Adriano Gebert Gomes | | |
+| Adriano Gebert Gomes | [adrianogomes](https://github.com/adrianogomes) | Implementação dos agentes solicitante e técnico e de suas instruções; parametrização do número de tentativas via variável de ambiente; implementação do controle de intervalo entre chamadas à API e do mecanismo de retentativa para respostas inválidas; testes de integração com a API e testes unitários dos agentes e do controle de chamadas; diagrama da arquitetura (`agents.py`, `env.example`, `scripts/test_groq.py`,`scripts/test_agents_decisions.py`, `tests/test_agents.py`, `tests/test_rate_limit.py`, README §5 e §7) |
 | André Nunes Monteiro | | |
 | Júlio Eduardo da Silva Fraga | | |
 | Mariana Kegler Lorentz | | |
