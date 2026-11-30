@@ -21,6 +21,7 @@ from .simulation import DecisionMaker
 
 DEFAULT_MODEL = "openai/gpt-oss-120b"
 DEFAULT_FALLBACK_MODEL = "openai/gpt-oss-20b"
+MAX_ATTEMPTS = 2
 
 REQUESTER_INSTRUCTIONS = (
     "Você é o SOLICITANTE em uma simulação acadêmica de priorização de chamados."
@@ -93,6 +94,7 @@ class AgnoGroqDecisionMaker(DecisionMaker):
         self._pacer = RequestPacer(interval)
         self._requester_schema = RequesterOutput
         self._technician_schema = TechnicianOutput
+        self.retries_used: list[str] = []
 
         def build(name: str, schema: type, instructions: str) -> Any:
             """ método interno para construção do agente """
@@ -111,18 +113,40 @@ class AgnoGroqDecisionMaker(DecisionMaker):
 
     def decide_request(self, observation: dict[str, Any]) -> RequesterAction:
         prompt = "Decida a classificação e a descrição deste chamado usando somente a observação:\n" + _fmt(observation)
-        content = self._call(self._requester, "solicitante", prompt, self._requester_schema)
         
-        return requester_action_from(content.model_dump())
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            try:
+                content = self._call(self._requester, "solicitante", prompt, self._requester_schema)
+                
+                return requester_action_from(content.model_dump())
+            except InvalidAgentResponse as exc:
+                if attempt == MAX_ATTEMPTS:
+                    raise
+                
+                self.retries_used.append(f"rodada {observation['round']} solicitante: {exc}")
+                prompt += f"\n\nSua resposta anterior foi rejeitada: {exc} Corrija e responda de novo."
+        
+        raise AssertionError("inalcançável")
     
     def decide_review(self, observation: dict[str, Any]) -> TechnicianAction:
         prompt = "Decida os chamados pendentes e o monitoramento da próxima rodada usando somente a observação:\n" + _fmt(observation)
         
         pending = observation["pending_ticket_ids"]
         capacity = observation["review_capacity_left"]
-        content = self._call(self._technician, "técnico", prompt, self._technician_schema)
         
-        return technician_action_from(content.model_dump(), pending, capacity, SIGNAL_NAMES)
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            try:
+                content = self._call(self._technician, "técnico", prompt, self._technician_schema)
+
+                return technician_action_from(content.model_dump(), pending, capacity, SIGNAL_NAMES)
+            except InvalidAgentResponse as exc:
+                if attempt == MAX_ATTEMPTS:
+                    raise
+
+                self.retries_used.append(f"rodada {observation['round']} técnico: {exc}")
+                prompt += f"\n\nSua resposta anterior foi rejeitada: {exc} Corrija e responda de novo."
+        
+        raise AssertionError("inalcançável")
 
     def _call(self, agent: Any, role: str, prompt: str, schema: type) -> Any:
         print(f"Aguardando decisão do agente {role}...", flush = True)
