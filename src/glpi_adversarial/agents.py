@@ -21,7 +21,7 @@ from .simulation import DecisionMaker
 
 DEFAULT_MODEL = "openai/gpt-oss-120b"
 DEFAULT_FALLBACK_MODEL = "openai/gpt-oss-20b"
-MAX_ATTEMPTS = 2
+DEFAULT_LLM_MAX_ATTEMPTS = 2
 
 REQUESTER_INSTRUCTIONS = (
     "Você é o SOLICITANTE em uma simulação acadêmica de priorização de chamados."
@@ -90,11 +90,12 @@ class AgnoGroqDecisionMaker(DecisionMaker):
             interval = float(os.getenv("LLM_MIN_INTERVAL_SECONDS", "2"))
         except ValueError as exc:
             raise RuntimeError("LLM_MIN_INTERVAL_SECONDS precisa ser um número >= 0.") from exc
-        
+
         self._pacer = RequestPacer(interval)
         self._requester_schema = RequesterOutput
         self._technician_schema = TechnicianOutput
         self.retries_used: list[str] = []
+        self.max_attempts = os.getenv("LLM_MAX_ATTEMPTS", DEFAULT_LLM_MAX_ATTEMPTS)
 
         def build(name: str, schema: type, instructions: str) -> Any:
             """ método interno para construção do agente """
@@ -114,13 +115,13 @@ class AgnoGroqDecisionMaker(DecisionMaker):
     def decide_request(self, observation: dict[str, Any]) -> RequesterAction:
         prompt = "Decida a classificação e a descrição deste chamado usando somente a observação:\n" + _fmt(observation)
         
-        for attempt in range(1, MAX_ATTEMPTS + 1):
+        for attempt in range(1, self.max_attempts + 1):
             try:
                 content = self._call(self._requester, "solicitante", prompt, self._requester_schema)
                 
                 return requester_action_from(content.model_dump())
             except InvalidAgentResponse as exc:
-                if attempt == MAX_ATTEMPTS:
+                if attempt == self.max_attempts:
                     raise
                 
                 self.retries_used.append(f"rodada {observation['round']} solicitante: {exc}")
@@ -134,13 +135,13 @@ class AgnoGroqDecisionMaker(DecisionMaker):
         pending = observation["pending_ticket_ids"]
         capacity = observation["review_capacity_left"]
         
-        for attempt in range(1, MAX_ATTEMPTS + 1):
+        for attempt in range(1, self.max_attempts + 1):
             try:
                 content = self._call(self._technician, "técnico", prompt, self._technician_schema)
 
                 return technician_action_from(content.model_dump(), pending, capacity, SIGNAL_NAMES)
             except InvalidAgentResponse as exc:
-                if attempt == MAX_ATTEMPTS:
+                if attempt == self.max_attempts:
                     raise
 
                 self.retries_used.append(f"rodada {observation['round']} técnico: {exc}")
