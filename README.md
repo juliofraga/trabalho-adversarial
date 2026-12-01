@@ -324,3 +324,12 @@ A seed 7 produziu 2 violações de SLA, associadas a rodadas em que a capacidade
 - **Ausência de memória explícita do Solicitante sobre regras ativas:** o Solicitante vê o nome da regra que o revisou no aviso do sistema, mas não tem acesso à lista completa de regras em vigor. Isso limita a evasão deliberada.
 - **Usuários de fundo fixos:** os chamados de fundo vêm de um conjunto predefinido e pequeno (`BACKGROUND_TICKETS`). Em um cenário real, a diversidade de usuários seria muito maior, o que alteraria a frequência de sinais e a calibração das regras automáticas.
 - **Sem custo de reputação visível ao Solicitante:** a reputação não é mostrada ao Solicitante, que só percebe o efeito indiretamente (via aviso de revisão). Um mecanismo de feedback explícito poderia gerar adaptação mais rápida.
+
+
+## 10. Declaração de uso de IA
+
+### Júlio Eduardo da Silva Fraga
+
+Utilizei o **Kiro** (assistente de IA integrado ao editor) como ferramenta de apoio na implementação dos módulos `report.py` e `cli.py`, na criação dos testes em `tests/test_cli.py` e na redação das seções §8 e §9 do README.
+
+Todo o código gerado foi revisado manualmente antes do commit. Os testes foram executados localmente para verificar a correção. Os dados usados na análise (§8) são provenientes das execuções reais registradas em `resultados/` — a interpretação e as conclusões são de minha responsabilidade. Sou responsável por todo o conteúdo produzido com auxílio da ferramenta.
