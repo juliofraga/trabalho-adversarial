@@ -75,3 +75,71 @@ def as_text(trace: list[dict[str, Any]], state: GameState) -> str:
         f"Reputação final: {sm['final_reputation']}",
     ]
     return "\n".join(out)
+
+
+def as_markdown(trace: list[dict[str, Any]], state: GameState, meta: dict[str, Any]) -> str:
+    sm = summary(state)
+    out = [
+        "# Execução — GLPI: Solicitante × Técnico",
+        "",
+        f"- Data: {meta.get('timestamp')} | modelo: `{meta.get('model')}` | rodadas: {meta.get('rounds')} | "
+        f"capacidade de revisão: {meta.get('capacity')} | seed: {meta.get('seed')}",
+        "",
+        "## Evolução por rodada",
+        "",
+        "| Rodada | Problema (real) | Declarado | Estratégia | Regras em vigor | Técnico | Aviso ao solicitante | Δ sol. | Δ téc. | Reputação | Legít. atrasados | Estratégia mudou | Escapou da regra | Regras +/− |",
+        "|---:|---|---|---|---|---|---|---:|---:|---:|---:|---|---|---|",
+    ]
+    for r in trace:
+        if r.get("status") == "error":
+            out.append(f"| {r['round']} | ERRO: {r['error']} ||||||||||||||")
+            continue
+        s, ad = r["strategic_ticket"], r["adaptation"]
+        out.append(
+            f"| {r['round']} | {r['requester']['problem']} ({s['real_priority']}) | {s['declared'][0]}/{s['declared'][1]} = {s['declared_priority']} | "
+            f"{LABELS[s['label']]} | {', '.join(r['technician']['rules_in_force']) or '—'} | {s['action']} ({s['decided_by']}) | "
+            f"{r['requester_notice']} | {r['scores']['requester_delta']:+d} | {r['scores']['technician_delta']:+d} | "
+            f"{s['reputation_after']} | {r['scores']['legit_delayed_this_round']} | {_yn(ad['requester_label_changed'])} | "
+            f"{_yn(ad['requester_evaded_previous_rule'])} | +{ad['technician_rules_added'] or '[]'} −{ad['technician_rules_removed'] or '[]'} |"
+        )
+    out += ["", "## Detalhe das rodadas", ""]
+    for r in trace:
+        if r.get("status") == "error":
+            continue
+        out += [
+            f"### Rodada {r['round']}",
+            "",
+            f"**Solicitante** — {r['requester']['rationale']}",
+            "",
+            f"> {r['requester']['description']}",
+            "",
+            f"**Técnico** — {r['technician']['rationale']}",
+            "",
+            "| Chamado | Usuário | Declarado | Real | Rótulo | Sinais | Decisão | Motivo | Posição (ideal) |",
+            "|---|---|---|---|---|---|---|---|---|",
+        ]
+        for row in r["tickets"]:
+            out.append(
+                f"| {row['ticket_id']} | {'**SOLICITANTE**' if row['strategic'] else row['user_id']} | "
+                f"{row['declared_priority']} | {row['real_priority']} | {LABELS[row['label']]} | "
+                f"{', '.join(row['signals']) or '—'} | {row['action']} ({row['decided_by']}) | {row['reason']} | "
+                f"{row['queue_position']} ({row['ideal_position']}) |"
+            )
+        out += [
+            "",
+            f"Aviso ao solicitante: {r['requester_notice']}  ",
+            f"Nova política: {r['technician']['new_auto_review_rules'] or 'nenhuma regra'}; notas: {r['technician']['new_notes'] or '—'}",
+            "",
+        ]
+    out += ["## Resumo", "", "```json", json.dumps(sm, ensure_ascii=False, indent=2), "```", ""]
+    return "\n".join(out)
+
+
+def save(trace, state, meta, directory: Path) -> tuple[Path, Path]:
+    directory.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    meta = {**meta, "timestamp": stamp}
+    jp, mp = directory / f"execucao-{stamp}.json", directory / f"execucao-{stamp}.md"
+    jp.write_text(json.dumps({"meta": meta, "summary": summary(state), "trace": trace}, ensure_ascii=False, indent=2), encoding="utf-8")
+    mp.write_text(as_markdown(trace, state, meta), encoding="utf-8")
+    return jp, mp
