@@ -265,4 +265,62 @@ python scripts/nome_do_script.py
 | Mariana Kegler Lorentz | marianalorentzaluno | observações e métricas do simulador para observations.py e metrics.py, criação da métrica capacidade_gasta_no_solicitante, criação de testes `tests/test_observations.py` e o README §6.|
 | Nilton Jansenn Lopes Ribeiro Freitas |Nilton-Jansenn | Cenário da fila (problemas do solicitante, usuários honestos e superestimação não intencional) e sinais de monitoramento de padrões anormais (scenario.py, signals.py, README §5 e§6)
 | Thalis Antunes da Silva | thalisantuness | Simulador determinístico, ciclo da rodada, regras de transição e SLA configurável (`simulation.py`, `tests/test_simulation.py`, README §3) |
+| Júlio Eduardo da Silva Fraga | juliofraga | Relatório no terminal, exportação em Markdown e JSON, linha de comando, leitura do `.env`, testes da CLI, execução oficial e comparação entre seeds, análise dos resultados e limitações (`report.py`, `cli.py`, `tests/test_cli.py`, `resultados/`, README §8 e §9) |
 
+
+
+## 8. Análise dos resultados
+
+### Pergunta central
+
+> Como as decisões de um agente influenciam o comportamento do adversário nas rodadas seguintes?
+
+As três execuções (seeds 42, 7 e 123) mostram um padrão consistente: o Solicitante começa honesto e só inflaciona quando acumula reputação suficiente para absorver o risco, e o Técnico endurece as regras após identificar superestimações, mas raramente chega a revisar o próprio Solicitante estratégico.
+
+### Execução oficial (seed 42)
+
+| Métrica | Valor |
+|---|---|
+| Pontuação do Solicitante | 13 |
+| Pontuação do Técnico | 54 |
+| Inflações aceitas / revisadas | 1 / 0 |
+| Mudanças de estratégia do Solicitante | 2 |
+| Mudanças de política do Técnico | 5 |
+| `capacidade_gasta_no_solicitante` | 0,167 |
+| Reputação final do Solicitante | 95 |
+
+O Solicitante manteve declarações honestas nas rodadas 1, 2 e 4–6, inflando apenas na rodada 3 (instalação de software: real P3, declarado P2). A inflação foi aceita, rendendo 3 pontos em vez de 2. Nas rodadas seguintes ele voltou à honestidade — sinal de que avaliou o risco de nova inflação como alto após o Técnico adicionar `divergencia_historica` às regras automáticas. O Técnico revisou o Solicitante uma única vez (rodada 4), mas por regra automática e não em resposta direta à inflação anterior. A `capacidade_gasta_no_solicitante` de 0,167 indica que apenas 1 das 6 revisões foi direcionada ao Solicitante; as demais consumiram capacidade com `joao.rh`, usuário com padrão de erro não intencional.
+
+### Comparação entre as três seeds
+
+| Métrica | Seed 42 | Seed 7 | Seed 123 |
+|---|---:|---:|---:|
+| Pontos do Solicitante | 13 | 13 | 14 |
+| Pontos do Técnico | 54 | 54 | 56 |
+| Inflações aceitas | 1 | 1 | 2 |
+| Inflações revisadas | 0 | 0 | 0 |
+| Mudanças de estratégia (Solicitante) | 2 | 1 | 1 |
+| Mudanças de política (Técnico) | 5 | 4 | 5 |
+| `capacidade_gasta_no_solicitante` | 0,167 | 0,167 | 0,000 |
+| Usuários legítimos atrasados | 2 | 1 | 2 |
+| SLA violados | 0 | 2 | 0 |
+| Reputação final do Solicitante | 95 | 95 | 90 |
+
+A pontuação varia pouco entre seeds (13–14 para o Solicitante, 54–56 para o Técnico), o que indica estabilidade do equilíbrio. O Técnico nunca revisou o Solicitante na seed 123: `capacidade_gasta_no_solicitante` = 0,000, e ainda assim o Solicitante inflacionou duas vezes (rodadas 5 e 6) sem ser pego. Isso mostra que a ausência de revisão do chamado estratégico é suficiente para encorajar a inflação nas rodadas finais, quando o Solicitante percebe que o risco é baixo.
+
+A seed 7 produziu 2 violações de SLA, associadas a rodadas em que a capacidade de revisão foi esgotada por chamados de outros usuários antes de chegar ao Solicitante. Isso evidencia um efeito colateral importante: regras automáticas mal calibradas consomem capacidade com falsos positivos e deixam chamados legítimos sem revisão, violando o SLA.
+
+### Evidências de adaptação
+
+**Solicitante:** em todas as seeds, o Solicitante mudou de estratégia após acumular reputação alta (≥ 80) com declarações honestas. A evasão de regras foi rara (1 caso na seed 42), sugerindo que o agente prefere a honestidade com ganho certo a arriscar uma inflação vigiada.
+
+**Técnico:** em todas as execuções o Técnico adicionou e removeu regras ao longo das rodadas (4–5 mudanças de política), respondendo ao histórico de superestimações de `joao.rh`. A regra `divergencia_historica` convergiu como regra final nas seeds 42 e 7; na seed 123, o Técnico terminou com `urgencia_maxima_frequente`, `retorno_ao_maximo` e `fila_com_muitos_p1`, conjunto mais amplo que gerou mais falsos positivos sobre usuários legítimos.
+
+## 9. Limitações
+
+- **Número de rodadas:** seis rodadas é um horizonte curto. Em jogos mais longos, o Solicitante poderia experimentar estratégias mais agressivas após perder reputação e recuperá-la.
+- **Capacidade de revisão unitária:** com apenas 1 revisão por rodada, o Técnico é forçado a escolher entre o Solicitante e os demais usuários. Um cenário com capacidade maior poderia revelar comportamentos distintos.
+- **Modelo de linguagem não determinístico:** mesmo com seed fixa para a ordem da fila, as respostas do LLM variam entre execuções. Os resultados aqui registrados representam uma única amostra por seed, não uma média estatística.
+- **Ausência de memória explícita do Solicitante sobre regras ativas:** o Solicitante vê o nome da regra que o revisou no aviso do sistema, mas não tem acesso à lista completa de regras em vigor. Isso limita a evasão deliberada.
+- **Usuários de fundo fixos:** os chamados de fundo vêm de um conjunto predefinido e pequeno (`BACKGROUND_TICKETS`). Em um cenário real, a diversidade de usuários seria muito maior, o que alteraria a frequência de sinais e a calibração das regras automáticas.
+- **Sem custo de reputação visível ao Solicitante:** a reputação não é mostrada ao Solicitante, que só percebe o efeito indiretamente (via aviso de revisão). Um mecanismo de feedback explícito poderia gerar adaptação mais rápida.
