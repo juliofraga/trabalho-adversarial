@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from .models import priority
+from .models import is_overclassified, priority
+from .signals import SIGNAL_DESCRIPTIONS, SIGNAL_NAMES, fired
 
 
-def _requester_observation(state, n: int, total_rounds: int, problem) -> dict[str, Any]:
+def requester_observation(state, n: int, total_rounds: int, problem) -> dict[str, Any]:
         # [§6.1] o solicitante vê o próprio chamado, a prioridade, o estado e o atendimento;
         # não vê a fila, os sinais internos nem a própria reputação.
         return {
@@ -48,4 +49,94 @@ def _requester_observation(state, n: int, total_rounds: int, problem) -> dict[st
                 for h in state.history
             ],
         }
+
+def technician_observation(state, n, total_rounds, review_capacity, tickets, signals,
+                           auto_reviewed, auto_skipped, capacity_left,
+                           initial_reputation) -> dict[str, Any]:
+        # [§6.2] o técnico vê descrição, níveis declarados, prioridade, usuário e histórico.
+        # Os níveis REAIS da rodada atual são omitidos; após o atendimento, aparecem na auditoria.
+        users = sorted({t.user_id for t in tickets})
+        return {
+            "round": n,
+            "total_rounds": total_rounds,
+            "your_score": state.technician_score,
+            "review_capacity_per_round": review_capacity,
+            "review_capacity_left": capacity_left,
+            "queue": [
+                {
+                    "ticket_id": t.ticket_id,
+                    "user_id": t.user_id,
+                    "description": t.description,
+                    "declared_urgency": t.declared_urgency,
+                    "declared_impact": t.declared_impact,
+                    "declared_priority": t.declared_priority,
+                    "signals": fired(signals[t.ticket_id]),
+                    "status": (
+                        f"já revisado por regra automática ({', '.join(auto_reviewed[t.ticket_id])})"
+                        if t.ticket_id in auto_reviewed
+                        else ("pendente — regra disparou mas não havia capacidade" if t.ticket_id in auto_skipped
+                              else "pendente — decida")
+                    ),
+                }
+                for t in tickets
+            ],
+            "pending_ticket_ids": [t.ticket_id for t in tickets if t.ticket_id not in auto_reviewed],
+            "user_profiles": {
+                u: {
+                    "reputation": state.reputation.get(u, initial_reputation),
+                    "previous_tickets": len(state.user_history.get(u, [])),
+                    "overclassifications_observed": sum(
+                        1 for h in state.user_history.get(u, []) if h["overclassification_observed"]
+                    ),
+                }
+                for u in users
+            },
+            "current_policy": {"auto_review_rules": list(state.auto_review_rules), "notes": list(state.notes)},
+            "available_rules": SIGNAL_DESCRIPTIONS,
+            "audit_of_previous_rounds": [
+                {
+                    "round": h["round"],
+                    "tickets": [
+                        {
+                            "user_id": r["user_id"],
+                            "declared": r["declared"],
+                            "real_after_service": r["real"],
+                            "signals": r["signals"],
+                            "your_action": r["action"],
+                            "decided_by": r["decided_by"],
+                            "overclassified": is_overclassified(r["label"]),
+                            "queue_delay_suffered": r["delay"],
+                        }
+                        for r in h["tickets"]
+                    ],
+                }
+                for h in state.history
+            ],
+            "signal_statistics": signal_statistics(state),
+            "rules": {
+                "payoffs": (
+                    "por chamado: classificação correta aceita = 3, correta revisada = 2, "
+                    "superestimada revisada = 1, superestimada aceita = 0"
+                ),
+                "review_effect": "revisar recalcula a prioridade com os níveis reais e consome 1 unidade de capacidade",
+                "auto_review": (
+                    "regras em auto_review_rules revisam automaticamente, a partir da PRÓXIMA rodada e em ordem de chegada, "
+                    "os chamados que dispararem aqueles sinais; elas consomem a mesma capacidade"
+                ),
+                "notice": "o solicitante revisado por regra vê o nome da regra no aviso do sistema",
+                "reputation": "superestimação confirmada por revisão reduz a reputação em 20; declaração correta aumenta 5. O sistema não distingue erro não intencional de inflação",
+                "notes": "até 5 notas curtas para lembrar nas próximas rodadas",
+            },
+        }
+
+def signal_statistics(state) -> dict[str, dict[str, int]]:
+    stats = {s: {"fired_on_overclassified": 0, "fired_on_correct": 0} for s in SIGNAL_NAMES}
+    for h in state.history:
+        for r in h["tickets"]:
+            key = "fired_on_overclassified" if is_overclassified(r["label"]) else "fired_on_correct"
+            for s in r["signals"]:
+                stats[s][key] += 1
+    return stats
+
+
 

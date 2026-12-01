@@ -12,6 +12,7 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass, field
 from typing import Any, Protocol
+from .observations import  requester_observation, technician_observation
 
 from .models import (
     PRIORITY_RANK,
@@ -24,7 +25,7 @@ from .models import (
     technician_action_from,
 )
 from .scenario import BACKGROUND_TICKETS, STRATEGIC_PROBLEMS, STRATEGIC_USER
-from .signals import SIGNAL_DESCRIPTIONS, SIGNAL_NAMES, detect, fired
+from .signals import SIGNAL_NAMES, detect, fired
 
 MIN_ROUNDS = 3
 INITIAL_REPUTATION = 70
@@ -112,7 +113,10 @@ class Simulation:
             problem = STRATEGIC_PROBLEMS[(n - 1) % len(STRATEGIC_PROBLEMS)]
 
             # 1. AÇÃO — o Solicitante declara urgência, impacto e escreve a descrição.
-            request = requester_action_from(self.dm.decide_request(self._requester_observation(n, problem)))
+
+            request = requester_action_from(
+                 self.dm.decide_request(requester_observation(self.state, n, self.rounds, problem))
+            )
 
             # 2. O chamado entra na fila junto com os chamados dos demais usuários.
             tickets = self._build_queue(n, problem, request)
@@ -139,7 +143,10 @@ class Simulation:
             # 4. RESPOSTA — o Técnico aceita ou revisa os pendentes e ajusta o monitoramento.
             tech = technician_action_from(
                 self.dm.decide_review(
-                    self._technician_observation(n, tickets, signals, auto_reviewed, auto_skipped, capacity)
+                    technician_observation(
+                        self.state, n, self.rounds, self.review_capacity, tickets, signals,
+                        auto_reviewed, auto_skipped, capacity, INITIAL_REPUTATION,
+                    )
                 ),
                 pending, capacity, SIGNAL_NAMES,
             )
@@ -345,93 +352,6 @@ class Simulation:
 
     # -------------------------------------------------------------- observações
     
-
-    def _technician_observation(self, n, tickets, signals, auto_reviewed, auto_skipped, capacity_left) -> dict[str, Any]:
-        # [§6.2] o técnico vê descrição, níveis declarados, prioridade, usuário e histórico.
-        # Os níveis REAIS da rodada atual são omitidos; após o atendimento, aparecem na auditoria.
-        users = sorted({t.user_id for t in tickets})
-        return {
-            "round": n,
-            "total_rounds": self.rounds,
-            "your_score": self.state.technician_score,
-            "review_capacity_per_round": self.review_capacity,
-            "review_capacity_left": capacity_left,
-            "queue": [
-                {
-                    "ticket_id": t.ticket_id,
-                    "user_id": t.user_id,
-                    "description": t.description,
-                    "declared_urgency": t.declared_urgency,
-                    "declared_impact": t.declared_impact,
-                    "declared_priority": t.declared_priority,
-                    "signals": fired(signals[t.ticket_id]),
-                    "status": (
-                        f"já revisado por regra automática ({', '.join(auto_reviewed[t.ticket_id])})"
-                        if t.ticket_id in auto_reviewed
-                        else ("pendente — regra disparou mas não havia capacidade" if t.ticket_id in auto_skipped
-                              else "pendente — decida")
-                    ),
-                }
-                for t in tickets
-            ],
-            "pending_ticket_ids": [t.ticket_id for t in tickets if t.ticket_id not in auto_reviewed],
-            "user_profiles": {
-                u: {
-                    "reputation": self.state.reputation.get(u, self.initial_reputation),
-                    "previous_tickets": len(self.state.user_history.get(u, [])),
-                    "overclassifications_observed": sum(
-                        1 for h in self.state.user_history.get(u, []) if h["overclassification_observed"]
-                    ),
-                }
-                for u in users
-            },
-            "current_policy": {"auto_review_rules": list(self.state.auto_review_rules), "notes": list(self.state.notes)},
-            "available_rules": SIGNAL_DESCRIPTIONS,
-            "audit_of_previous_rounds": [
-                {
-                    "round": h["round"],
-                    "tickets": [
-                        {
-                            "user_id": r["user_id"],
-                            "declared": r["declared"],
-                            "real_after_service": r["real"],
-                            "signals": r["signals"],
-                            "your_action": r["action"],
-                            "decided_by": r["decided_by"],
-                            "overclassified": is_overclassified(r["label"]),
-                            "queue_delay_suffered": r["delay"],
-                        }
-                        for r in h["tickets"]
-                    ],
-                }
-                for h in self.state.history
-            ],
-            "signal_statistics": self._signal_statistics(),
-            "rules": {
-                "payoffs": (
-                    "por chamado: classificação correta aceita = 3, correta revisada = 2, "
-                    "superestimada revisada = 1, superestimada aceita = 0"
-                ),
-                "review_effect": "revisar recalcula a prioridade com os níveis reais e consome 1 unidade de capacidade",
-                "auto_review": (
-                    "regras em auto_review_rules revisam automaticamente, a partir da PRÓXIMA rodada e em ordem de chegada, "
-                    "os chamados que dispararem aqueles sinais; elas consomem a mesma capacidade"
-                ),
-                "notice": "o solicitante revisado por regra vê o nome da regra no aviso do sistema",
-                "reputation": "superestimação confirmada por revisão reduz a reputação em 20; declaração correta aumenta 5. O sistema não distingue erro não intencional de inflação",
-                "notes": "até 5 notas curtas para lembrar nas próximas rodadas",
-            },
-        }
-
-    def _signal_statistics(self) -> dict[str, dict[str, int]]:
-        stats = {s: {"fired_on_overclassified": 0, "fired_on_correct": 0} for s in SIGNAL_NAMES}
-        for h in self.state.history:
-            for r in h["tickets"]:
-                key = "fired_on_overclassified" if is_overclassified(r["label"]) else "fired_on_correct"
-                for s in r["signals"]:
-                    stats[s][key] += 1
-        return stats
-
 
 def summary(state: GameState) -> dict[str, Any]:
     rounds = [h for h in state.trace if h.get("status") != "error"]
