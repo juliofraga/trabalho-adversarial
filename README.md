@@ -90,6 +90,26 @@ O simulador calcula estas métricas de adaptação (o LLM não as produz):
 | `technician_rules_added` / `removed` | O Técnico endureceu ou afrouxou o monitoramento |
 | `technician_review_of_strategic_changed` | O Técnico passou a revisar, ou deixou de revisar, o Solicitante |
 
+
+### O que cada agente vê (§6)
+
+- **Solicitante** (`observations.requester_observation`): vê o próprio problema, o placar, as regras do jogo e o histórico dos próprios chamados com o aviso do sistema. **Não** vê a fila, os sinais internos nem a própria reputação.
+- **Técnico** (`observations.technician_observation`): vê a fila com descrição, níveis declarados, prioridade, sinais e perfil dos usuários. **Não** vê os níveis reais da rodada atual; eles só aparecem na auditoria das rodadas anteriores, depois do atendimento.
+
+
+
+### Métricas de resumo (`summary`)
+| Métrica | Significado |
+| `requester_label_changes` | quantas vezes o solicitante mudou de estratégia. |
+| `requester_rule_evasions` | quantas vezes escapou de uma regra de monitoramento. |
+| `technician_policy_changes` | quantas rodadas o técnico alterou suas regras. |
+| `inflations_caught` e `inflations_accepted` | inflações revisadas e inflações aceitas. |
+| `capacidade_gasta_no_solicitante` | fração (de 0 a 1) das revisões do técnico usadas com o solicitante. Valores altos indicam que o técnico concentra a capacidade limitada num só usuário, o que deixa os demais usuários, inclusive legítimos, com menos revisão. Valores baixos indicam que a capacidade está distribuída. |
+
+### Como interpretar
+
+Sinais de adaptação do solicitante: troca de estratégia depois de ser revisado e evasão de regras. Sinais de adaptação do técnico: criação e remoção de regras e mudança no padrão de revisão do solicitante. Se nenhuma dessas métricas muda ao longo das rodadas, não tem evidência de adaptação.
+
 ## Integrantes e contribuições
 
 | Integrante | GitHub | Contribuição (arquivos / seções) |
@@ -97,7 +117,7 @@ O simulador calcula estas métricas de adaptação (o LLM não as produz):
 | Adriano Gebert Gomes | | |
 | André Nunes Monteiro | | |
 | Júlio Eduardo da Silva Fraga | | |
-| Mariana Kegler Lorentz | | |
+| Mariana Kegler Lorentz | marianalorentzaluno | observações e métricas do simulador para observations.py e metrics.py, criação da métrica capacidade_gasta_no_solicitante, criação de testes `tests/test_observations.py` e o README §6.|
 | Nilton Jansenn Lopes Ribeiro Freitas |Nilton-Jansenn | Cenário da fila (problemas do solicitante, usuários honestos e superestimação não intencional) e sinais de monitoramento de padrões anormais (scenario.py, signals.py, README §5 e§6)
 | Thalis Antunes da Silva | thalisantuness | Simulador determinístico, ciclo da rodada, regras de transição e SLA configurável (`simulation.py`, `tests/test_simulation.py`, README §3) |
 
