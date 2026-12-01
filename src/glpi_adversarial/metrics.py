@@ -33,6 +33,13 @@ def adaptation(previous, outcome, rules_in_force, tech: TechnicianAction, curren
     info["technician_review_of_strategic_changed"] = (prev["action"] == "revisar") != (cur["action"] == "revisar")
     return info
 
+def capacidade_gasta_no_solicitante(state: GameState) -> float:
+    """Fração das revisões do técnico gastas com o solicitante estratégico (0 a 1)."""
+    rounds = [h for h in state.trace if h.get("status") != "error"]
+    total = sum(1 for h in rounds for r in h["tickets"] if r["action"] == "revisar")
+    no_solicitante = sum(1 for h in rounds if h["strategic_ticket"]["action"] == "revisar")
+    return no_solicitante / total if total else 0.0
+
 
 def summary(state: GameState) -> dict[str, Any]:
     rounds = [h for h in state.trace if h.get("status") != "error"]
@@ -54,6 +61,8 @@ def summary(state: GameState) -> dict[str, Any]:
         "technician_policy_changes": sum(
             1 for h in rounds if h["adaptation"]["technician_rules_added"] or h["adaptation"]["technician_rules_removed"]
         ),
+        "capacidade_gasta_no_solicitante": round(capacidade_gasta_no_solicitante(state), 3),
         "final_rules": list(state.auto_review_rules),
         "final_reputation": dict(sorted(state.reputation.items())),
     }
+
