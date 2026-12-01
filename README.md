@@ -100,6 +100,7 @@ O simulador calcula estas métricas de adaptação (o LLM não as produz):
 
 ### Métricas de resumo (`summary`)
 | Métrica | Significado |
+|---|---|
 | `requester_label_changes` | quantas vezes o solicitante mudou de estratégia. |
 | `requester_rule_evasions` | quantas vezes escapou de uma regra de monitoramento. |
 | `technician_policy_changes` | quantas rodadas o técnico alterou suas regras. |
