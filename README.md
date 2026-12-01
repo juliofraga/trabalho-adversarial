@@ -261,11 +261,10 @@ python scripts/nome_do_script.py
 |---|---|---|
 | Adriano Gebert Gomes | [adrianogomes](https://github.com/adrianogomes) | Implementação dos agentes solicitante e técnico e de suas instruções; parametrização do número de tentativas via variável de ambiente; implementação do controle de intervalo entre chamadas à API e do mecanismo de retentativa para respostas inválidas; testes de integração com a API e testes unitários dos agentes e do controle de chamadas; diagrama da arquitetura (`agents.py`, `env.example`, `scripts/test_groq.py`,`scripts/test_agents_decisions.py`, `tests/test_agents.py`, `tests/test_rate_limit.py`, README §5 e §7) |
 | André Nunes Monteiro | | |
-| Júlio Eduardo da Silva Fraga | | |
+| Júlio Eduardo da Silva Fraga | juliofraga | Relatório no terminal, exportação em Markdown e JSON, linha de comando, leitura do `.env`, testes da CLI, execução oficial e comparação entre três seeds, análise dos resultados e limitações (`report.py`, `cli.py`, `tests/test_cli.py`, `resultados/`, README §8 e §9) |
 | Mariana Kegler Lorentz | marianalorentzaluno | observações e métricas do simulador para observations.py e metrics.py, criação da métrica capacidade_gasta_no_solicitante, criação de testes `tests/test_observations.py` e o README §6.|
 | Nilton Jansenn Lopes Ribeiro Freitas |Nilton-Jansenn | Cenário da fila (problemas do solicitante, usuários honestos e superestimação não intencional) e sinais de monitoramento de padrões anormais (scenario.py, signals.py, README §5 e§6)
 | Thalis Antunes da Silva | thalisantuness | Simulador determinístico, ciclo da rodada, regras de transição e SLA configurável (`simulation.py`, `tests/test_simulation.py`, README §3) |
-| Júlio Eduardo da Silva Fraga | juliofraga | Relatório no terminal, exportação em Markdown e JSON, linha de comando, leitura do `.env`, testes da CLI, execução oficial e comparação entre seeds, análise dos resultados e limitações (`report.py`, `cli.py`, `tests/test_cli.py`, `resultados/`, README §8 e §9) |
 
 
 
