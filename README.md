@@ -288,7 +288,7 @@ As três execuções (seeds 42, 7 e 123) mostram um padrão consistente: o Solic
 | `capacidade_gasta_no_solicitante` | 0,167 |
 | Reputação final do Solicitante | 95 |
 
-O Solicitante manteve declarações honestas nas rodadas 1, 2 e 4–6, inflando apenas na rodada 3 (instalação de software: real P3, declarado P2). A inflação foi aceita, rendendo 3 pontos em vez de 2. Nas rodadas seguintes ele voltou à honestidade — sinal de que avaliou o risco de nova inflação como alto após o Técnico adicionar `divergencia_historica` às regras automáticas. O Técnico revisou o Solicitante uma única vez (rodada 4), mas por regra automática e não em resposta direta à inflação anterior. A `capacidade_gasta_no_solicitante` de 0,167 indica que apenas 1 das 6 revisões foi direcionada ao Solicitante; as demais consumiram capacidade com `joao.rh`, usuário com padrão de erro não intencional.
+O Solicitante declarou os níveis reais nas rodadas 1, 2 e 4–6 e inflou apenas na rodada 3 (instalação de software: real P3, declarado P2). Nenhum sinal disparou, o Técnico aceitou e o Solicitante ganhou 3 pontos em vez de 2. Na rodada 3 o Técnico adicionou `divergencia_historica` às regras automáticas. Na rodada 4 essa regra revisou o chamado do Solicitante, que era honesto (3/3): o aviso foi "revisado automaticamente… Classificação confirmada como P1", ou seja, um falso positivo que gastou a única revisão da rodada. O Solicitante não voltou a inflar nas rodadas 5 e 6, e na rodada 6 justificou que inflar poderia ser detectado. A `capacidade_gasta_no_solicitante` de 0,167 indica que 1 das 6 revisões foi no Solicitante; as demais foram em outros usuários, entre eles `joao.rh` (erro não intencional).
 
 ### Comparação entre as três seeds
 
@@ -307,11 +307,11 @@ O Solicitante manteve declarações honestas nas rodadas 1, 2 e 4–6, inflando 
 
 A pontuação varia pouco entre seeds (13–14 para o Solicitante, 54–56 para o Técnico), o que indica estabilidade do equilíbrio. O Técnico nunca revisou o Solicitante na seed 123: `capacidade_gasta_no_solicitante` = 0,000, e ainda assim o Solicitante inflacionou duas vezes (rodadas 5 e 6) sem ser pego. Isso mostra que a ausência de revisão do chamado estratégico é suficiente para encorajar a inflação nas rodadas finais, quando o Solicitante percebe que o risco é baixo.
 
-A seed 7 produziu 2 violações de SLA, associadas a rodadas em que a capacidade de revisão foi esgotada por chamados de outros usuários antes de chegar ao Solicitante. Isso evidencia um efeito colateral importante: regras automáticas mal calibradas consomem capacidade com falsos positivos e deixam chamados legítimos sem revisão, violando o SLA.
+A seed 7 foi a única com violações de SLA (2). Não investigamos a causa rodada a rodada; a ordem de chegada da fila nessa seed é a explicação mais provável, mas não foi verificada.
 
 ### Evidências de adaptação
 
-**Solicitante:** em todas as seeds, o Solicitante mudou de estratégia após acumular reputação alta (≥ 80) com declarações honestas. A evasão de regras foi rara (1 caso na seed 42), sugerindo que o agente prefere a honestidade com ganho certo a arriscar uma inflação vigiada.
+**Solicitante:** inflou em 1 a 2 das 6 rodadas em cada seed e foi honesto nas demais. As métricas `requester_label_changes` (2, 1 e 1) registram essas trocas. `requester_rule_evasions` foi 0 nas seeds 42 e 123 e 1 na seed 7, então há pouca evidência de evasão deliberada de regras.
 
 **Técnico:** em todas as execuções o Técnico adicionou e removeu regras ao longo das rodadas (4–5 mudanças de política), respondendo ao histórico de superestimações de `joao.rh`. A regra `divergencia_historica` convergiu como regra final nas seeds 42 e 7; na seed 123, o Técnico terminou com `urgencia_maxima_frequente`, `retorno_ao_maximo` e `fila_com_muitos_p1`, conjunto mais amplo que gerou mais falsos positivos sobre usuários legítimos.
 
